@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BarChart3, PieChart } from "lucide-react";
 import { formatCents } from "@/lib/money";
+import { expensePaymentMethod, PAYMENT_METHODS } from "@/lib/payment-method";
 import type { expenseLines } from "@/db/schema";
 
 type ExpenseLine = typeof expenseLines.$inferSelect;
@@ -32,14 +33,16 @@ export function ExpenseInsights({ lines }: { lines: ExpenseLine[] }) {
   )
     .map(([label, amountCents]) => ({ label, amountCents }))
     .sort((a, b) => b.amountCents - a.amountCents);
-  const topExpenses = [
-    ...fixedGroups,
-    ...(paidDailyTotal > 0 ? [{ label: "Gastos do dia a dia", amountCents: paidDailyTotal }] : []),
-  ].sort((a, b) => b.amountCents - a.amountCents).slice(0, 5);
-  const pieSlices = [
-    ...fixedGroups,
-    ...(paidDailyTotal > 0 ? [{ label: "Gastos do dia a dia", amountCents: paidDailyTotal }] : []),
-  ].sort((a, b) => b.amountCents - a.amountCents);
+  const dailyGroups = Array.from(
+    paidLines.filter((line) => line.section === "punctual").reduce((byMethod, line) => {
+      const method = expensePaymentMethod(line);
+      const label = method ? `Dia a dia · ${PAYMENT_METHODS[method]}` : "Dia a dia · Outra forma";
+      byMethod.set(label, (byMethod.get(label) ?? 0) + line.amountCents);
+      return byMethod;
+    }, new Map<string, number>()),
+  ).map(([label, amountCents]) => ({ label, amountCents }));
+  const pieSlices = [...fixedGroups, ...dailyGroups].sort((a, b) => b.amountCents - a.amountCents);
+  const topExpenses = pieSlices.slice(0, 5);
   const selectedSlice = pieSlices.find((slice) => slice.label === selectedLabel);
   const highestExpense = topExpenses[0];
   const highestAmount = highestExpense?.amountCents ?? 1;

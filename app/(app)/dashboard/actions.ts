@@ -59,6 +59,7 @@ const expenseLineSchema = z.object({
   chipLabel: z.string().trim().max(100).optional(),
   allocationBucketId: z.string().uuid().nullable().optional(),
   onCreditCard: z.boolean().optional(),
+  paymentMethod: z.enum(["credit_cora", "debit_cora", "debit_santander", "debit_picpay", "debit_mercadopago"]).nullable().optional(),
 });
 
 async function validateExpenseAllocation(monthId: string, bucketId?: string | null) {
@@ -86,7 +87,8 @@ export async function createExpenseLine(input: z.infer<typeof expenseLineSchema>
       monthId: parsed.monthId,
       section: parsed.section,
       allocationBucketId: parsed.allocationBucketId ?? null,
-      onCreditCard: parsed.onCreditCard ?? false,
+      onCreditCard: parsed.paymentMethod ? parsed.paymentMethod === "credit_cora" : parsed.onCreditCard ?? false,
+      paymentMethod: parsed.paymentMethod ?? null,
       label: parsed.label,
       chipLabel: parsed.chipLabel || null,
       amountCents: parsed.amountCents,
@@ -117,8 +119,12 @@ export async function updateExpenseLine(lineId: string, input: z.infer<typeof ex
   await validateExpenseAllocation(parsed.monthId, parsed.allocationBucketId);
   const [updated] = await db.update(expenseLines).set({
     label: parsed.label, amountCents: parsed.amountCents,
+    ...(parsed.section === "fixed" ? {
+      originalAmountCents: sql`case when ${expenseLines.originalAmountCents} is null and ${expenseLines.amountCents} <> ${parsed.amountCents} then ${expenseLines.amountCents} else ${expenseLines.originalAmountCents} end`,
+    } : {}),
     allocationBucketId: parsed.allocationBucketId ?? null,
-    onCreditCard: parsed.onCreditCard ?? false,
+    onCreditCard: parsed.paymentMethod ? parsed.paymentMethod === "credit_cora" : parsed.onCreditCard ?? false,
+    paymentMethod: parsed.paymentMethod ?? null,
   }).where(and(eq(expenseLines.id, z.string().uuid().parse(lineId)), eq(expenseLines.monthId, parsed.monthId), eq(expenseLines.section, parsed.section))).returning();
   if (!updated) throw new Error("Despesa não encontrada.");
   revalidatePath("/dashboard");

@@ -80,11 +80,13 @@ function FinancialPanel({
 export function Dashboard({
   months,
   withdrawals,
+  initialSlug,
 }: {
   months: MonthData[];
   withdrawals: ReserveWithdrawal[];
+  initialSlug: string;
 }) {
-  const [activeSlug, setActiveSlug] = useState(months[0]?.slug);
+  const [activeSlug, setActiveSlug] = useState(() => months.find((month) => month.slug === initialSlug)?.slug ?? months[0]?.slug);
   const { variant, setVariant } = useLayoutVariant();
   const activeMonth = months.find((m) => m.slug === activeSlug) ?? months[0];
 

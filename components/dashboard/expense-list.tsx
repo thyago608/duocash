@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { ExpenseDialog, type ExpenseValues } from "@/components/dashboard/expense-dialog";
 import { StatementImportDialog } from "@/components/dashboard/statement-import-dialog";
 import type { BucketWithEntries } from "@/lib/calculations";
-import { AddLineDialog } from "@/components/dashboard/add-line-dialog";
 import { ConfirmDeleteButton } from "@/components/dashboard/confirm-delete-button";
 import { formatCents } from "@/lib/money";
 import {
@@ -18,6 +17,7 @@ import {
 } from "@/app/(app)/dashboard/actions";
 import type { expenseLines } from "@/db/schema";
 import type { LayoutVariant } from "@/lib/use-layout-variant";
+import { expensePaymentMethod, PAYMENT_METHODS, type PaymentMethod } from "@/lib/payment-method";
 
 type ExpenseLine = typeof expenseLines.$inferSelect;
 
@@ -57,7 +57,7 @@ export function ExpenseList({
     });
   };
 
-  const handleAdd = (label: string, amountCents: number, allocationBucketId: string | null = null, onCreditCard = false) => {
+  const handleAdd = (label: string, amountCents: number, allocationBucketId: string | null = null, onCreditCard = false, paymentMethod: PaymentMethod | null = null) => {
     const tempId = `temp-${crypto.randomUUID()}`;
     const optimisticLine: ExpenseLine = {
       id: tempId,
@@ -65,9 +65,11 @@ export function ExpenseList({
       section,
       allocationBucketId,
       onCreditCard,
+      paymentMethod,
       label,
       chipLabel: null,
       amountCents,
+      originalAmountCents: null,
       isPaid: true,
       paidBy: null,
       paidAt: new Date(),
@@ -78,7 +80,7 @@ export function ExpenseList({
 
     startTransition(async () => {
       try {
-        const inserted = await createExpenseLine({ monthId, label, amountCents, section, allocationBucketId, onCreditCard });
+        const inserted = await createExpenseLine({ monthId, label, amountCents, section, allocationBucketId, onCreditCard, paymentMethod });
         setRows((current) => current.map((r) => (r.id === tempId ? inserted : r)));
         toast.success("Despesa registrada");
       } catch {
@@ -90,7 +92,7 @@ export function ExpenseList({
 
   const handleEdit = (line: ExpenseLine, values: ExpenseValues) => {
     const previous = rows;
-    setRows((current) => current.map((row) => row.id === line.id ? { ...row, ...values } : row));
+    setRows((current) => current.map((row) => row.id === line.id ? { ...row, ...values, originalAmountCents: section === "fixed" && row.amountCents !== values.amountCents ? row.originalAmountCents ?? row.amountCents : row.originalAmountCents } : row));
     startTransition(async () => {
       try {
         const updated = await updateExpenseLine(line.id, { monthId, section, ...values });
@@ -121,6 +123,11 @@ export function ExpenseList({
   const grandTotal = sectionRows.reduce((acc, row) => acc + row.amountCents, 0);
   const title = section === "fixed" ? "Despesas fixas" : "Gastos do dia a dia";
   const addLabel = section === "fixed" ? "Cadastrar despesa fixa" : "Cadastrar gasto do dia a dia";
+  const adjustment = (line: ExpenseLine) => {
+    if (section !== "fixed" || line.originalAmountCents === null || line.originalAmountCents === line.amountCents) return null;
+    const difference = line.amountCents - line.originalAmountCents;
+    return <span className="text-xs text-muted-foreground">Original: {formatCents(line.originalAmountCents)} · {difference > 0 ? "+" : "−"}{formatCents(Math.abs(difference))}</span>;
+  };
 
   const row = (line: ExpenseLine) =>
     compact ? (
@@ -140,6 +147,8 @@ export function ExpenseList({
             </Badge>
           )}
           {section === "punctual" && <Badge variant="secondary" className="text-xs">{buckets.find((bucket) => bucket.id === line.allocationBucketId)?.name ?? "Sem alocação"}</Badge>}
+          {expensePaymentMethod(line) && <Badge variant="secondary" className="text-xs">{PAYMENT_METHODS[expensePaymentMethod(line)!]}</Badge>}
+          {adjustment(line)}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2 @md:shrink-0">
           <span
@@ -158,7 +167,7 @@ export function ExpenseList({
           <Badge className={line.isPaid ? "bg-positive/15 text-positive" : "bg-muted text-muted-foreground"}>
             {line.isPaid ? "Pago" : "Pendente"}
           </Badge>
-          {section === "punctual" && <ExpenseDialog line={line} buckets={buckets} onSubmit={(values) => handleEdit(line, values)} />}
+          <ExpenseDialog line={line} buckets={buckets} onSubmit={(values) => handleEdit(line, values)} />
           <ConfirmDeleteButton
             className="ml-auto"
             itemLabel={line.label}
@@ -190,6 +199,8 @@ export function ExpenseList({
               </Badge>
             )}
             {section === "punctual" && <Badge variant="secondary" className="w-fit text-xs">{buckets.find((bucket) => bucket.id === line.allocationBucketId)?.name ?? "Sem alocação"}</Badge>}
+            {expensePaymentMethod(line) && <Badge variant="secondary" className="w-fit text-xs">{PAYMENT_METHODS[expensePaymentMethod(line)!]}</Badge>}
+            {adjustment(line)}
           </div>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-3 @md:shrink-0">
@@ -208,7 +219,7 @@ export function ExpenseList({
           <Badge className={line.isPaid ? "bg-positive/15 text-positive" : "bg-muted text-muted-foreground"}>
             {line.isPaid ? "Pago" : "Pendente"}
           </Badge>
-          {section === "punctual" && <ExpenseDialog line={line} buckets={buckets} onSubmit={(values) => handleEdit(line, values)} />}
+          <ExpenseDialog line={line} buckets={buckets} onSubmit={(values) => handleEdit(line, values)} />
           <ConfirmDeleteButton
             className="ml-auto"
             itemLabel={line.label}
@@ -223,7 +234,7 @@ export function ExpenseList({
     <div className="@container flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
-        {section === "punctual" ? <div className="flex flex-wrap gap-2"><StatementImportDialog monthId={monthId} monthLabel={monthLabel} buckets={buckets} expenses={rows} /><ExpenseDialog buckets={buckets} triggerLabel={addLabel} onSubmit={(values) => handleAdd(values.label, values.amountCents, values.allocationBucketId, values.onCreditCard)} /></div> : <AddLineDialog triggerLabel={addLabel} title="Nova despesa fixa" labelPlaceholder="Para onde foi o dinheiro?" onSubmit={handleAdd} />}
+        <div className="flex flex-wrap gap-2">{section === "punctual" && <StatementImportDialog monthId={monthId} monthLabel={monthLabel} buckets={buckets} expenses={rows} />}<ExpenseDialog section={section} buckets={buckets} triggerLabel={addLabel} onSubmit={(values) => handleAdd(values.label, values.amountCents, values.allocationBucketId, values.onCreditCard, values.paymentMethod)} /></div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-positive/10 px-4 py-3">

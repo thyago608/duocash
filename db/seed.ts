@@ -167,7 +167,7 @@ async function main() {
     { monthId: dez.id, type: "tracked", name: "Conserto da moto", icon: "🏍️", color: "red", budgetCents: 191000, orderIndex: 0 },
     { monthId: dez.id, type: "deposit", name: "Reserva de emergência (salto)", icon: "🏦", color: "green", budgetCents: 500000, orderIndex: 1 },
     { monthId: dez.id, type: "tracked", name: "Festas / presentes / viagem", icon: "🎄", color: "yellow", budgetCents: 120000, orderIndex: 2 },
-    { monthId: dez.id, type: "tracked", name: "Amortização antecipada", icon: "💳", color: "blue", budgetCents: 200000, orderIndex: 3 },
+    { monthId: dez.id, type: "tracked", name: "Pagamento antecipado de dívidas", icon: "💳", color: "blue", budgetCents: 200000, orderIndex: 3 },
     { monthId: dez.id, type: "tracked", name: "Tablet + óculos (férias Thayla)", icon: "📱", color: "purple", budgetCents: 300000, orderIndex: 4 },
     { monthId: dez.id, type: "tracked", name: "Margem restante", icon: "💸", color: "orange", budgetCents: 474300, orderIndex: 5 },
 

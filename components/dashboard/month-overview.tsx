@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownLeft, ArrowUpRight, Check } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { GlossaryHint } from "@/components/dashboard/glossary-hint";
 import { ColoredProgress } from "@/components/ui/colored-progress";
 import { formatCents } from "@/lib/money";
@@ -9,7 +10,20 @@ import { commitmentRatio, expenseTotal, finalRemaining, incomeTotal } from "@/li
 import type { MonthData } from "@/lib/calculations";
 
 export function MonthOverview({ months, activeSlug, onSelect }: { months: MonthData[]; activeSlug: string; onSelect: (slug: string) => void }) {
-  return <div className="flex min-w-0 max-w-full snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+  const containerRef = useRef<HTMLDivElement>(null);
+  const selectedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const selected = selectedRef.current;
+    if (!container || !selected) return;
+    const containerBounds = container.getBoundingClientRect();
+    const selectedBounds = selected.getBoundingClientRect();
+    if (selectedBounds.left < containerBounds.left) container.scrollLeft += selectedBounds.left - containerBounds.left;
+    else if (selectedBounds.right > containerBounds.right) container.scrollLeft += selectedBounds.right - containerBounds.right;
+  }, [activeSlug]);
+
+  return <div ref={containerRef} className="flex min-w-0 max-w-full snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
     {months.map((month) => {
       const income = incomeTotal(month);
       const expenses = expenseTotal(month);
@@ -19,7 +33,7 @@ export function MonthOverview({ months, activeSlug, onSelect }: { months: MonthD
       const colors = commitmentColorClasses(ratio);
       const remainingColor = remaining < 0 ? "text-negative" : remaining > 0 ? "text-warning" : "text-positive";
       const selected = active ? "border-positive/70 bg-positive/10 ring-2 ring-positive/30 dark:border-primary/70 dark:bg-primary/10 dark:ring-primary/30" : "border-border/60 bg-card hover:border-primary/30 hover:shadow-md";
-      return <div key={month.id} className={`relative w-[min(240px,100%)] shrink-0 snap-start rounded-3xl border text-left transition-all duration-200 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${selected}`}>
+      return <div key={month.id} ref={active ? selectedRef : undefined} className={`relative w-[min(240px,100%)] shrink-0 snap-start rounded-3xl border text-left transition-all duration-200 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${selected}`}>
         <button type="button" onClick={() => onSelect(month.slug)} aria-pressed={active} aria-label={`Selecionar ${month.label}`} className="absolute inset-0 rounded-3xl outline-none" />
         <div className="pointer-events-none flex flex-col overflow-hidden rounded-3xl">
           <div className={`${active ? "bg-positive/15 dark:bg-primary/15" : "bg-primary/10"} px-5 py-4`}>
